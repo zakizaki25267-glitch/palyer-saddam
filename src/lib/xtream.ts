@@ -33,7 +33,7 @@ async function request(url: string, asJson: boolean, proxy?: string): Promise<un
   if (Capacitor.isNativePlatform()) {
     const response = await CapacitorHttp.get({
       url: finalUrl,
-      headers: { Accept: asJson ? "application/json" : "text/plain,*/*", "User-Agent": "PALYER-SADDAM/1.0" },
+      headers: { Accept: asJson ? "application/json" : "text/plain,*/*", "User-Agent": "VLC/3.0.20 LibVLC/3.0.20" },
       connectTimeout: 20000,
       readTimeout: 60000,
       responseType: asJson ? "json" : "text",
@@ -160,8 +160,10 @@ export async function fetchXtreamCatalog(account: Account, settings: Settings): 
 }
 
 function decodeAttribute(line: string, key: string) {
-  const match = line.match(new RegExp(`${key}=["']([^"']*)["']`, "i"));
-  return match?.[1] ?? "";
+  const double = line.match(new RegExp(`${key}="([^"]*)"`, "i"));
+  if (double) return double[1];
+  const single = line.match(new RegExp(`${key}='([^']*)'`, "i"));
+  return single?.[1] ?? "";
 }
 
 export function parseM3U(source: string, account: Account): Catalog {
@@ -174,31 +176,38 @@ export function parseM3U(source: string, account: Account): Catalog {
     if (!line) continue;
     if (line.startsWith("#EXTGRP:")) { currentGroup = line.slice(8).trim(); continue; }
     if (line.startsWith("#EXTINF:")) {
-      const comma = line.lastIndexOf(",");
-      pending = { line, name: comma >= 0 ? line.slice(comma + 1).trim() : "Untitled", group: decodeAttribute(line, "group-title") || currentGroup };
+      let comma = -1; let quote = "";
+      for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (quote) { if (ch === quote) quote = ""; } else if (ch === '"' || ch === "'") quote = ch; else if (ch === ",") { comma = i; break; }
+      }
+      if (comma < 0) comma = line.lastIndexOf(",");
+      pending = { line, name: comma >= 0 ? line.slice(comma + 1).trim() || "Untitled" : "Untitled", group: decodeAttribute(line, "group-title") || currentGroup };
       continue;
     }
     if (line.startsWith("#")) continue;
-    if (!/^https?:\/\//i.test(line) && !/^rtmps?:\/\//i.test(line)) { pending = null; continue; }
-    const meta = pending;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(line)) { pending = null; continue; }
+    const meta = pending ?? { line: "", name: decodeURIComponent(line.split("?")[0].split("/").pop() || "").replace(/\.[a-z0-9]{2,5}$/i, "") || `Stream ${items.length + 1}`, group: currentGroup };
     pending = null;
-    if (!meta) continue;
     const haystack = `${meta.group} ${meta.name}`.toLowerCase();
-    const isSeries = /series|séries|مسلسل|مسلسلات|episode|حلقات/.test(haystack);
-    const isMovie = !isSeries && (/vod|movie|film|أفلام|فيلم|cinema|سينما/.test(haystack) || /\.(mp4|mkv|avi|mov|webm)(\?|#|$)/i.test(line));
+    const xtreamPath = line.match(/\/(live|movie|series)\/[^/]+\/[^/]+\/[^/?#]+$/i)?.[1]?.toLowerCase();
+    const isSeries = xtreamPath ? xtreamPath === "series" : /series|séries|مسلسل|مسلسلات|episode|حلقات/.test(haystack);
+    const isMovie = !isSeries && (xtreamPath ? xtreamPath === "movie" : /vod|movie|film|أفلام|فيلم|cinema|سينما/.test(haystack) || /\.(mp4|mkv|avi|mov|webm)(\?|#|$)/i.test(line));
     const kind: MediaKind = isSeries ? "series" : isMovie ? "movie" : "live";
+    // WebView cannot play raw MPEG-TS; Xtream panels serve the same live stream as HLS.
+    const streamUrl = kind === "live" && xtreamPath === "live" ? line.replace(/\.ts(?=$|\?)/i, ".m3u8") : line;
     const categoryName = meta.group || (kind === "live" ? "Live TV" : kind === "movie" ? "VOD" : "Series");
     const categoryId = `${kind}:${categoryName}`;
     const streamId = `${items.length + 1}`;
     items.push({
       id: `${account.id}:${kind}:${streamId}`, accountId: account.id, streamId, kind,
       name: decodeAttribute(meta.line, "tvg-name") || meta.name || `Stream ${streamId}`,
-      categoryId, categoryName, streamUrl: line,
+      categoryId, categoryName, streamUrl,
       logo: decodeAttribute(meta.line, "tvg-logo") || undefined,
       poster: kind === "live" ? undefined : decodeAttribute(meta.line, "tvg-logo") || undefined,
       epgChannelId: decodeAttribute(meta.line, "tvg-id") || undefined,
       num: kind === "live" ? items.filter((item) => item.kind === "live").length : undefined,
-      container: line.split(".").pop()?.split(/[?#]/)[0]?.slice(0, 5),
+      container: streamUrl.split(".").pop()?.split(/[?#]/)[0]?.slice(0, 5),
     });
   }
   if (!items.length) throw new Error("EMPTY_PLAYLIST");
@@ -287,7 +296,7 @@ export async function fetchEpg(account: Account, item: MediaItem, proxy?: string
 }
 
 export function buildM3U(items: MediaItem[]) {
-  const rows = ["#EXTM3U", "# Generated locally by PALYER SADDAM"];
+  const rows = ["#EXTM3U", "# Generated locally by PLAYER SADDAM"];
   items.forEach((item) => {
     rows.push(`#EXTINF:-1 tvg-id="${item.epgChannelId ?? ""}" tvg-name="${item.name.replace(/"/g, "")}" tvg-logo="${item.logo ?? item.poster ?? ""}" group-title="${item.categoryName.replace(/"/g, "")}",${item.name}`);
     rows.push(item.streamUrl);

@@ -2,7 +2,7 @@ import type { Account, Catalog, MediaItem } from "../types";
 
 export const DEMO_ACCOUNT: Account = {
   id: "demo-saddam-library",
-  name: "مكتبة PALYER التجريبية",
+  name: "مكتبة PLAYER التجريبية",
   type: "demo",
   createdAt: 1,
   status: "ready",

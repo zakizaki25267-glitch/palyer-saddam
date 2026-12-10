@@ -1,4 +1,4 @@
-# PALYER SADDAM — Android / Android TV
+# PLAYER SADDAM — Android / Android TV
 
 هذا المشروع يتضمن تطبيق الويب نفسه وغلاف Capacitor أصلياً باسم الحزمة `com.palyersaddam.player`، ويدعم الهاتف وAndroid TV وTV Box (Android 6 / API 23 أو أحدث).
 

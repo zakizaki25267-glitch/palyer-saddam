@@ -293,8 +293,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [notify]);
 
   const exportBackup = useCallback(() => {
-    const payload = { app: "PALYER SADDAM", version: 1, exportedAt: new Date().toISOString(), accounts, settings, favorites, history, progress };
-    downloadFile(`PALYER-SADDAM-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2));
+    const payload = { app: "PLAYER SADDAM", version: 1, exportedAt: new Date().toISOString(), accounts, settings, favorites, history, progress };
+    downloadFile(`PLAYER-SADDAM-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2));
   }, [accounts, settings, favorites, history, progress]);
   const importBackup = useCallback((source: string) => {
     try {
@@ -310,7 +310,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const exportFavorites = useCallback(() => {
     const items = catalog?.items.filter((item) => item.kind === "live" && favorites[item.id]) ?? [];
     if (!items.length) { notify(translate(settingsRef.current.language, "favoriteExportEmpty"), "error"); return; }
-    downloadFile("PALYER-SADDAM-favorites.m3u", buildM3U(items), "audio/x-mpegurl");
+    downloadFile("PLAYER-SADDAM-favorites.m3u", buildM3U(items), "audio/x-mpegurl");
   }, [catalog, favorites, notify]);
 
   const value = useMemo<AppContextValue>(() => ({

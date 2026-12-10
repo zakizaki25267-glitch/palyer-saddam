@@ -11,7 +11,7 @@
         android:largeHeap="true"
         android:icon="@drawable/ic_launcher"
         android:banner="@drawable/tv_banner"
-        android:label="PALYER SADDAM"
+        android:label="PLAYER SADDAM"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.palyersaddam.player",
-  appName: "PALYER SADDAM",
+  appName: "PLAYER SADDAM",
   webDir: "dist",
   backgroundColor: "#050A10",
   android: {

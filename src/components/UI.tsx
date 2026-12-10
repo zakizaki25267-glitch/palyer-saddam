@@ -31,7 +31,7 @@ export function Poster({ item, className = "", showProgress = false }: { item: M
   const percentage = watched?.duration ? Math.min(100, watched.position / watched.duration * 100) : 0;
   return (
     <div className={`poster ${className}`}>
-      {source && !failed ? <img src={source} alt="" loading="lazy" onError={() => setFailed(true)} /> : <div className="poster-fallback"><span className="fallback-monogram">{item.name.trim().charAt(0) || "S"}</span><ImageOff size={22} /><small>PALYER SADDAM</small></div>}
+      {source && !failed ? <img src={source} alt="" loading="lazy" onError={() => setFailed(true)} /> : <div className="poster-fallback"><span className="fallback-monogram">{item.name.trim().charAt(0) || "S"}</span><ImageOff size={22} /><small>PLAYER SADDAM</small></div>}
       <div className="poster-shade" />
       {showProgress && percentage > 0 && <div className="watch-progress"><i style={{ width: `${percentage}%` }} /></div>}
     </div>

@@ -5,7 +5,7 @@ import { useApp } from "../store/AppContext";
 
 export function Logo({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   return (
-    <div className={`brand ${compact ? "brand-compact" : ""} ${className}`} dir="ltr" aria-label="PALYER SADDAM">
+    <div className={`brand ${compact ? "brand-compact" : ""} ${className}`} dir="ltr" aria-label="PLAYER SADDAM">
       <svg className="brand-mark" viewBox="0 0 84 84" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="ps-gradient" x1="9" y1="9" x2="76" y2="77" gradientUnits="userSpaceOnUse">
@@ -21,7 +21,7 @@ export function Logo({ compact = false, className = "" }: { compact?: boolean; c
         <path d="m44 34 18 9-18 10V34Z" fill="url(#ps-gradient)" />
         <path d="M45 14h17c12 0 19 8 19 19" stroke="white" strokeOpacity=".52" strokeWidth="1.4" strokeLinecap="round" />
       </svg>
-      {!compact && <div className="brand-type"><span className="brand-palyer">PALYER</span><span className="brand-saddam">SADDAM</span><span className="brand-tag">LIVE <i /> VOD <i /> SERIES</span></div>}
+      {!compact && <div className="brand-type"><span className="brand-palyer">PLAYER</span><span className="brand-saddam">SADDAM</span><span className="brand-tag">LIVE <i /> VOD <i /> SERIES</span></div>}
     </div>
   );
 }
@@ -38,7 +38,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
   }, [onDone, reduce]);
   const skip = () => { setLeaving(true); window.setTimeout(onDone, 260); };
   return (
-    <motion.div className={`intro ${leaving ? "intro-leaving" : ""}`} initial={{ opacity: 1 }} exit={{ opacity: 0 }} aria-label="PALYER SADDAM introduction">
+    <motion.div className={`intro ${leaving ? "intro-leaving" : ""}`} initial={{ opacity: 1 }} exit={{ opacity: 0 }} aria-label="PLAYER SADDAM introduction">
       <div className="intro-grid" /><div className="intro-beam" /><div className="intro-orb intro-orb-a" /><div className="intro-orb intro-orb-b" />
       <div className="intro-particles" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</div>
       <motion.div className="intro-logo-stage" initial={reduce ? false : { opacity: 0, scale: .62, rotateX: 32, filter: "blur(18px)" }} animate={{ opacity: 1, scale: 1, rotateX: 0, filter: "blur(0px)" }} transition={{ duration: 1.05, ease: [0.16, 1, 0.3, 1] }}>
