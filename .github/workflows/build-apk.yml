@@ -40,8 +40,8 @@ jobs:
       - name: Build debug APK (with retries)
         working-directory: android
         run: |
-          for i in 1 2 3; do
-            gradle -I ../.github/mirror.init.gradle assembleDebug --no-daemon --stacktrace && exit 0
+          for i in 1; do
+            gradle -I ../.github/mirror.init.gradle assembleDebug --no-daemon && exit 0
             echo "Attempt $i failed, retrying in 30s..."
             sleep 30
           done
