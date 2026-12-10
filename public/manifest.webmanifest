@@ -1,0 +1,25 @@
+{
+  "id": "/",
+  "name": "PALYER SADDAM — Live TV, Movies & Series",
+  "short_name": "PALYER SADDAM",
+  "description": "A multi-account Xtream Codes and M3U media player for Android TV, TV boxes and phones.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/?source=installed",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["window-controls-overlay", "fullscreen", "standalone", "browser"],
+  "orientation": "any",
+  "background_color": "#050A10",
+  "theme_color": "#050A10",
+  "categories": ["entertainment", "video", "utilities"],
+  "icons": [
+    { "src": "/icons/palyer-saddam-icon.png", "sizes": "192x192 512x512 1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/palyer-saddam-icon.png", "sizes": "512x512 1024x1024", "type": "image/png", "purpose": "maskable" },
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Live TV", "short_name": "Live", "url": "/?view=live", "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Accounts", "short_name": "Accounts", "url": "/?view=accounts", "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }] }
+  ]
+}

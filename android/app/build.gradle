@@ -1,0 +1,33 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "com.palyersaddam.player"
+    compileSdk 36
+    defaultConfig {
+        applicationId "com.palyersaddam.player"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    buildFeatures { buildConfig true }
+}
+
+dependencies {
+    implementation project(":capacitor-android")
+    implementation project(":capacitor-app")
+    implementation project(":capacitor-splash-screen")
+    implementation project(":capacitor-status-bar")
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:1.2.0"
+}
