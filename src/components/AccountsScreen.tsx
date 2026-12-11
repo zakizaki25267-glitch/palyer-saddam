@@ -27,6 +27,7 @@ export function AccountsScreen() {
   };
   return (
     <main className="accounts-screen">
+      {loading && !activeId && <div className="accounts-loading-overlay" role="status"><LoaderCircle className="spin" /><strong>{t("syncing")}</strong></div>}
       <div className="accounts-noise" />
       <section className="accounts-main">
         <header className="accounts-header"><Logo /><div><span className="eyebrow">MULTI ACCOUNT PLAYER</span><h1>{t("playlists")}</h1></div></header>

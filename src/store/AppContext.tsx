@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEMO_ACCOUNT, DEMO_CATALOG, DEMO_EPISODES } from "../data/demo";
 import { translate } from "../lib/i18n";
 import { catalogDB, downloadFile, loadJSON, saveJSON, STORAGE_KEYS } from "../lib/storage";
-import { buildM3U, fetchEpg, fetchM3UCatalog, fetchSeriesDetails, fetchVodDetails, fetchXtreamCatalog, normalizeServer } from "../lib/xtream";
+import { buildM3U, fetchEpg, fetchM3UCatalog, fetchSeriesDetails, fetchVodDetails, fetchXtreamLive, fetchXtreamRest, normalizeServer } from "../lib/xtream";
 import type { Account, Catalog, EpgProgram, HistoryEntry, MediaItem, MediaKind, PlayRequest, ProgressEntry, SeasonGroup, Settings, ToastMessage, View } from "../types";
 
 const DEFAULT_SETTINGS: Settings = {
@@ -15,7 +15,7 @@ interface AccountDraft extends Partial<Account> { name: string; type: Account["t
 interface AppContextValue {
   accounts: Account[]; activeAccount?: Account; activeId: string | null; catalog: Catalog | null;
   settings: Settings; favorites: Record<string, boolean>; history: HistoryEntry[]; progress: Record<string, ProgressEntry>;
-  view: View; setView: (view: View) => void; loading: boolean; toasts: ToastMessage[];
+  view: View; setView: (view: View) => void; loading: boolean; loadingMore: boolean; toasts: ToastMessage[];
   playRequest: PlayRequest | null; detailsItem: MediaItem | null; editorOpen: boolean; editingAccount?: Account;
   t: (key: string) => string; isFavorite: (item: MediaItem) => boolean;
   saveAccount: (draft: AccountDraft, sourceText?: string) => Promise<boolean>;
@@ -55,6 +55,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [progress, setProgress] = useState<Record<string, ProgressEntry>>(() => loadJSON(STORAGE_KEYS.progress, {}));
   const [view, setViewState] = useState<View>("home");
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const [playRequest, setPlayRequest] = useState<PlayRequest | null>(null);
   const [detailsItem, setDetailsItem] = useState<MediaItem | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -94,7 +97,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAccounts((current) => current.map((account) => account.id === id ? { ...account, ...patch } : account));
   }, []);
 
-  const syncAccount = useCallback(async (account: Account, sourceText?: string, token?: number) => {
+  const enterAccount = useCallback((account: Account) => {
+    setActiveId(account.id);
+    saveJSON(STORAGE_KEYS.active, account.id);
+    saveJSON(STORAGE_KEYS.lastAccount, account.id);
+    setPlayRequest(null);
+    setDetailsItem(null);
+    setViewState("home");
+  }, []);
+
+  // Movies + series are heavy: they load in the background after the live channels are already usable.
+  const loadRest = useCallback(async (account: Account, base: Catalog, token: number) => {
+    if (account.type !== "xtream") return;
+    setLoadingMore(true);
+    try {
+      const rest = await fetchXtreamRest(account, settingsRef.current);
+      if (token !== requestToken.current) return;
+      const full: Catalog = { ...base, items: [...base.items, ...rest.items], categories: [...base.categories, ...rest.categories], syncedAt: Date.now(), partial: false };
+      setCatalog((current) => current && current.accountId === account.id ? full : current);
+      await catalogDB.save(full);
+    } catch { /* live channels stay usable; a refresh retries the rest */ } finally {
+      if (token === requestToken.current) setLoadingMore(false);
+    }
+  }, []);
+
+  const syncAccount = useCallback(async (account: Account, sourceText?: string, token?: number, enter = false) => {
     const currentToken = token ?? ++requestToken.current;
     setLoading(true);
     patchAccount(account.id, { status: "loading", error: undefined });
@@ -105,7 +132,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (account.type === "demo") {
         nextCatalog = { ...DEMO_CATALOG, syncedAt: Date.now() };
       } else if (account.type === "xtream") {
-        const result = await fetchXtreamCatalog(account, settingsRef.current);
+        const result = await fetchXtreamLive(account, settingsRef.current);
         nextCatalog = result.catalog;
         expiration = String(result.user.exp_date ?? "") || undefined;
         maxConnections = String(result.user.max_connections ?? "") || undefined;
@@ -116,10 +143,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (account.fileName && sourceText) await catalogDB.saveSource(account.id, sourceText);
       }
       if (currentToken !== requestToken.current) return;
+      if (enter) enterAccount(account);
       setCatalog(nextCatalog);
       await catalogDB.save(nextCatalog);
       patchAccount(account.id, { status: "ready", lastSync: Date.now(), expiration, maxConnections, error: undefined });
       notify(translate(settingsRef.current.language, "connected"), "success");
+      if (nextCatalog.partial) void loadRest(account, nextCatalog, currentToken);
     } catch (error) {
       if (currentToken !== requestToken.current) return;
       const key = accountError(error);
@@ -128,18 +157,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       if (currentToken === requestToken.current) setLoading(false);
     }
-  }, [notify, patchAccount]);
+  }, [notify, patchAccount, enterAccount, loadRest]);
 
   const activateAccount = useCallback(async (account: Account, force = false, sourceText?: string) => {
     const token = ++requestToken.current;
-    setActiveId(account.id);
-    saveJSON(STORAGE_KEYS.active, account.id);
-    saveJSON(STORAGE_KEYS.lastAccount, account.id);
-    setPlayRequest(null);
-    setDetailsItem(null);
-    setViewState("home");
-    setCatalog(null);
+    setLoadingMore(false);
     if (account.type === "demo") {
+      enterAccount(account);
       setCatalog({ ...DEMO_CATALOG, syncedAt: Date.now() });
       patchAccount(account.id, { status: "ready", error: undefined });
       setLoading(false);
@@ -150,14 +174,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cached = await catalogDB.get(account.id);
       if (token !== requestToken.current) return;
       if (cached) {
+        enterAccount(account);
         setCatalog(cached);
         setLoading(false);
         patchAccount(account.id, { status: "ready", error: undefined });
+        if (cached.partial) void loadRest(account, cached, token);
         return;
       }
     }
-    await syncAccount(account, sourceText, token);
-  }, [patchAccount, syncAccount]);
+    // Nothing cached (new account or manual refresh): read the channels first, then open the player.
+    const alreadyInside = activeIdRef.current === account.id;
+    if (alreadyInside) { enterAccount(account); setCatalog(null); }
+    await syncAccount(account, sourceText, token, !alreadyInside);
+  }, [patchAccount, syncAccount, enterAccount, loadRest]);
 
   const activatedInitially = useRef(false);
   useEffect(() => {
@@ -315,11 +344,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(() => ({
     accounts, activeAccount: accounts.find((account) => account.id === activeId), activeId, catalog, settings, favorites, history, progress,
-    view, setView, loading, toasts, playRequest, detailsItem, editorOpen, editingAccount, t, isFavorite,
+    view, setView, loading, loadingMore, toasts, playRequest, detailsItem, editorOpen, editingAccount, t, isFavorite,
     saveAccount, selectAccount, refreshAccount, deleteAccount, openAccountEditor, closeAccountEditor, updateSettings,
     toggleFavorite, openPlayer, closePlayer, saveProgress, openDetails, closeDetails, loadVodDetails, loadSeries, getEpg,
     clearHistory, notify, dismissToast, exportBackup, importBackup, exportFavorites, switchToAccounts,
-  }), [accounts, activeId, catalog, settings, favorites, history, progress, view, setView, loading, toasts, playRequest, detailsItem, editorOpen, editingAccount, t, isFavorite, saveAccount, selectAccount, refreshAccount, deleteAccount, openAccountEditor, closeAccountEditor, updateSettings, toggleFavorite, openPlayer, closePlayer, saveProgress, openDetails, closeDetails, loadVodDetails, loadSeries, getEpg, clearHistory, notify, dismissToast, exportBackup, importBackup, exportFavorites, switchToAccounts]);
+  }), [accounts, activeId, catalog, settings, favorites, history, progress, view, setView, loading, loadingMore, toasts, playRequest, detailsItem, editorOpen, editingAccount, t, isFavorite, saveAccount, selectAccount, refreshAccount, deleteAccount, openAccountEditor, closeAccountEditor, updateSettings, toggleFavorite, openPlayer, closePlayer, saveProgress, openDetails, closeDetails, loadVodDetails, loadSeries, getEpg, clearHistory, notify, dismissToast, exportBackup, importBackup, exportFavorites, switchToAccounts]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

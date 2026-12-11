@@ -57,6 +57,8 @@ export interface Catalog {
   items: MediaItem[];
   categories: Category[];
   syncedAt: number;
+  /** true while only live channels were fetched (VOD/series still loading in background) */
+  partial?: boolean;
 }
 
 export interface SeriesEpisode {

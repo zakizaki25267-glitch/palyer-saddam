@@ -92,36 +92,66 @@ export async function authenticate(account: Account, proxy?: string) {
   return { user, server: payload.server_info ?? {} };
 }
 
-export async function fetchXtreamCatalog(account: Account, settings: Settings): Promise<{ catalog: Catalog; user: Record<string, unknown> }> {
+const xtreamFetcher = (account: Account, settings: Settings) => async (action: string) => {
+  try { return asArray(await api(account, action, {}, settings.corsProxy)); } catch { return []; }
+};
+
+function addKnownCategories(categories: Category[], items: MediaItem[]) {
+  const known = new Set(categories.map((category) => `${category.kind}:${category.id}`));
+  items.forEach((item) => {
+    if (item.categoryId && !known.has(`${item.kind}:${item.categoryId}`)) {
+      known.add(`${item.kind}:${item.categoryId}`);
+      categories.push({ id: item.categoryId, name: item.categoryName || "Other", kind: item.kind });
+    }
+  });
+  return categories;
+}
+
+function buildLiveItems(account: Account, settings: Settings, live: Record<string, unknown>[], names: Map<string, string>) {
+  return live.map((entry, index): MediaItem => {
+    const streamId = text(entry.stream_id);
+    const categoryId = text(entry.category_id);
+    return {
+      id: `${account.id}:live:${streamId}`, accountId: account.id, streamId, kind: "live",
+      name: text(entry.name) || `Channel ${index + 1}`, categoryId, categoryName: names.get(categoryId) ?? "",
+      streamUrl: liveUrl(account, streamId, settings.liveFormat), logo: text(entry.stream_icon) || undefined,
+      epgChannelId: text(entry.epg_channel_id) || undefined, num: numberValue(entry.num, index + 1),
+      added: numberValue(entry.added), container: settings.liveFormat,
+    };
+  });
+}
+
+/** Light first step: login + live channels only, so the app can open quickly. */
+export async function fetchXtreamLive(account: Account, settings: Settings): Promise<{ catalog: Catalog; user: Record<string, unknown> }> {
   const auth = await authenticate(account, settings.corsProxy);
-  const safe = async (action: string) => {
-    try { return asArray(await api(account, action, {}, settings.corsProxy)); } catch { return []; }
-  };
-  const [liveCategories, vodCategories, seriesCategories, live, vod, series] = await Promise.all([
-    safe("get_live_categories"), safe("get_vod_categories"), safe("get_series_categories"),
-    safe("get_live_streams"), safe("get_vod_streams"), safe("get_series"),
-  ]);
-  if (!live.length && !vod.length && !series.length) throw new Error("EMPTY_PLAYLIST");
+  const safe = xtreamFetcher(account, settings);
+  const [liveCategories, live] = await Promise.all([safe("get_live_categories"), safe("get_live_streams")]);
   const liveNames = categoryMap(liveCategories);
+  const items = buildLiveItems(account, settings, live, liveNames);
+  const categories = liveCategories.map((c) => ({ id: text(c.category_id), name: text(c.category_name), kind: "live" as const }));
+  if (!items.length) {
+    // VOD-only account: nothing to show yet, so read the rest right away.
+    const rest = await fetchXtreamRest(account, settings);
+    if (!rest.items.length) throw new Error("EMPTY_PLAYLIST");
+    return { catalog: { accountId: account.id, items: rest.items, categories: [...categories, ...rest.categories], syncedAt: Date.now() }, user: auth.user };
+  }
+  addKnownCategories(categories, items);
+  return { catalog: { accountId: account.id, items, categories, syncedAt: Date.now(), partial: true }, user: auth.user };
+}
+
+/** Heavy second step (movies + series), run in the background after the app is open. */
+export async function fetchXtreamRest(account: Account, settings: Settings): Promise<{ items: MediaItem[]; categories: Category[] }> {
+  const safe = xtreamFetcher(account, settings);
+  const [vodCategories, seriesCategories, vod, series] = await Promise.all([
+    safe("get_vod_categories"), safe("get_series_categories"), safe("get_vod_streams"), safe("get_series"),
+  ]);
   const vodNames = categoryMap(vodCategories);
   const seriesNames = categoryMap(seriesCategories);
   const categories: Category[] = [
-    ...liveCategories.map((c) => ({ id: text(c.category_id), name: text(c.category_name), kind: "live" as const })),
     ...vodCategories.map((c) => ({ id: text(c.category_id), name: text(c.category_name), kind: "movie" as const })),
     ...seriesCategories.map((c) => ({ id: text(c.category_id), name: text(c.category_name), kind: "series" as const })),
   ];
   const items: MediaItem[] = [];
-  live.forEach((entry, index) => {
-    const streamId = text(entry.stream_id);
-    const categoryId = text(entry.category_id);
-    items.push({
-      id: `${account.id}:live:${streamId}`, accountId: account.id, streamId, kind: "live",
-      name: text(entry.name) || `Channel ${index + 1}`, categoryId, categoryName: liveNames.get(categoryId) ?? "",
-      streamUrl: liveUrl(account, streamId, settings.liveFormat), logo: text(entry.stream_icon) || undefined,
-      epgChannelId: text(entry.epg_channel_id) || undefined, num: numberValue(entry.num, index + 1),
-      added: numberValue(entry.added), container: settings.liveFormat,
-    });
-  });
   vod.forEach((entry) => {
     const streamId = text(entry.stream_id);
     const categoryId = text(entry.category_id);
@@ -149,14 +179,8 @@ export async function fetchXtreamCatalog(account: Account, settings: Settings): 
       genre: text(entry.genre) || undefined, added: numberValue(entry.last_modified),
     });
   });
-  const knownCategories = new Set(categories.map((category) => `${category.kind}:${category.id}`));
-  items.forEach((item) => {
-    if (item.categoryId && !knownCategories.has(`${item.kind}:${item.categoryId}`)) {
-      knownCategories.add(`${item.kind}:${item.categoryId}`);
-      categories.push({ id: item.categoryId, name: item.categoryName || "Other", kind: item.kind });
-    }
-  });
-  return { catalog: { accountId: account.id, items, categories, syncedAt: Date.now() }, user: auth.user };
+  addKnownCategories(categories, items);
+  return { items, categories };
 }
 
 function decodeAttribute(line: string, key: string) {

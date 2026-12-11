@@ -7,7 +7,7 @@ import { CategoryList } from "./CategoryList";
 import { EmptyState, IconButton, Poster } from "./UI";
 
 export function VodScreen({ kind }: { kind: "movie" | "series" }) {
-  const { catalog, settings, updateSettings, history, favorites, progress, openDetails, openPlayer, loadVodDetails, t } = useApp();
+  const { catalog, settings, updateSettings, history, favorites, progress, openDetails, openPlayer, loadVodDetails, loadingMore, t } = useApp();
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
@@ -48,7 +48,7 @@ export function VodScreen({ kind }: { kind: "movie" | "series" }) {
         <div className="vod-results-heading"><h3>{category === "all" ? t("all") : category === "favorites" ? t("favorite") : category === "recent" ? t("continueWatching") : selected.categoryName}<span>{filtered.length}</span></h3></div>
         <motion.div layout className={`vod-grid ${grid ? "" : "vod-list"}`}>{filtered.slice(0, limit).map((item, index) => <motion.button layout key={item.id} className={`vod-poster ${selected.id === item.id ? "selected" : ""}`} onClick={() => setSelectedId(item.id)} onDoubleClick={() => openDetails(item)} initial={{ opacity: 0, y: 25 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 18) * .025 }} whileFocus={{ scale: 1.04, zIndex: 2 }}><Poster item={item} showProgress />{favorites[item.id] && <Heart className="poster-favorite" fill="currentColor" />}<div><strong>{item.name}</strong><span>{item.year || item.categoryName}{item.rating ? ` • ★ ${item.rating.toFixed(1)}` : ""}</span></div></motion.button>)}</motion.div>
         {limit < filtered.length && <button className="load-more" onClick={() => setLimit((value) => value + 80)}>{t("more")} • {filtered.length - limit}</button>}
-      </> : <EmptyState title={t("noItems")} text={t("libraryEmpty")} />}
+      </> : loadingMore ? <div className="screen-loader"><div className="loader-logo">S</div><h2>{t("syncing")}</h2><div className="skeleton-row"><i /><i /><i /><i /></div></div> : <EmptyState title={t("noItems")} text={t("libraryEmpty")} />}
     </section>
   </div>;
 }

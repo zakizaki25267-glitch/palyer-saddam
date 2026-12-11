@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Heart, List, LoaderCircle, Play, Radio, Search, Tv, X } from "lucide-react";
-import { motion } from "motion/react";
 import { useApp } from "../store/AppContext";
 import { isItemHidden, isItemLocked, matchesQuery, sortItems } from "../lib/catalog";
 import type { EpgProgram, MediaItem } from "../types";
@@ -9,8 +8,12 @@ import { EmptyState, IconButton, Modal } from "./UI";
 import { InlinePlayer } from "./VideoPlayer";
 
 function ChannelLogo({ item }: { item: MediaItem }) {
-  return <div className="channel-logo"><span>{item.name.charAt(0)}</span>{item.logo && <img src={item.logo} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</div>;
+  return <div className="channel-logo"><span>{item.name.charAt(0)}</span>{item.logo && <img src={item.logo} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} />}</div>;
 }
+
+const ChannelRow = memo(function ChannelRow({ channel, index, active, favorite, onSelect, onOpen }: { channel: MediaItem; index: number; active: boolean; favorite: boolean; onSelect: (channel: MediaItem) => void; onOpen: (channel: MediaItem) => void }) {
+  return <button className={`channel-row ${active ? "active" : ""}`} onClick={() => onSelect(channel)} onDoubleClick={() => onOpen(channel)}><span className="channel-number">{channel.num ?? index + 1}</span><ChannelLogo item={channel} /><strong>{channel.name}</strong>{favorite && <Heart className="channel-favorite" fill="currentColor" />}{active && <Radio className="channel-playing" />}</button>;
+});
 
 function LiveEpg({ item, onClose }: { item: MediaItem; onClose: () => void }) {
   const { getEpg, t } = useApp();
@@ -26,7 +29,8 @@ export function LiveScreen() {
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
-  const [limit, setLimit] = useState(200);
+  const [limit, setLimit] = useState(60);
+  const deferredQuery = useDeferredValue(query);
   const [epgOpen, setEpgOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"categories" | "channels" | "preview">("channels");
   const all = useMemo(() => catalog?.items.filter((item) => item.kind === "live" && !isItemHidden(item, settings)) ?? [], [catalog, settings]);
@@ -36,11 +40,24 @@ export function LiveScreen() {
     else if (category === "recent") { const recent = new Set(history.filter((entry) => entry.kind === "live").map((entry) => entry.key)); result = result.filter((item) => recent.has(item.id)); }
     else if (category === "locked") result = result.filter((item) => isItemLocked(item, settings));
     else if (category !== "all") result = result.filter((item) => item.categoryId === category);
-    return sortItems(result.filter((item) => matchesQuery(item, query)), "live", settings);
-  }, [all, category, favorites, history, settings, query]);
+    return sortItems(result.filter((item) => matchesQuery(item, deferredQuery)), "live", settings);
+  }, [all, category, favorites, history, settings, deferredQuery]);
   const selected = filtered.find((item) => item.id === selectedId) ?? filtered[0];
   useEffect(() => { if (selected && selected.id !== selectedId) setSelectedId(selected.id); if (!selected) setSelectedId(undefined); }, [selected, selectedId]);
-  useEffect(() => { setLimit(200); }, [category, query]);
+  useEffect(() => { setLimit(60); }, [category, deferredQuery]);
+  const stateRef = useRef({ selectedId: "", filtered: [] as MediaItem[] });
+  stateRef.current = { selectedId: selected?.id ?? "", filtered };
+  const onSelect = useCallback((channel: MediaItem) => {
+    const { selectedId: current, filtered: list } = stateRef.current;
+    if (current === channel.id) { openPlayer({ item: channel, queue: list }); return; }
+    setSelectedId(channel.id);
+    if (window.innerWidth < 700) setMobileTab("preview");
+  }, [openPlayer]);
+  const onOpen = useCallback((channel: MediaItem) => openPlayer({ item: channel, queue: stateRef.current.filtered }), [openPlayer]);
+  const onListScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 500) setLimit((value) => value < stateRef.current.filtered.length ? value + 60 : value);
+  }, []);
   if (!catalog) return null;
   return <div className={`live-screen mobile-${mobileTab}`}>
     <div className="live-mobile-tabs"><button className={mobileTab === "categories" ? "active" : ""} onClick={() => setMobileTab("categories")}><List />{t("all")}</button><button className={mobileTab === "channels" ? "active" : ""} onClick={() => setMobileTab("channels")}><Tv />{t("channels")}</button><button className={mobileTab === "preview" ? "active" : ""} onClick={() => setMobileTab("preview")}><Play />{t("play")}</button></div>
@@ -48,7 +65,7 @@ export function LiveScreen() {
     <section className="channels-panel">
       <label className="catalog-search"><Search /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("searchChannels")} />{query && <button onClick={() => setQuery("")}><X /></button>}</label>
       <div className="channel-count"><span>{filtered.length} {t("channels")}</span>{selected && <i>{t("liveBadge")}</i>}</div>
-      <div className="channels-scroll">{filtered.slice(0, limit).map((channel, index) => <motion.button layout="position" key={channel.id} className={`channel-row ${selected?.id === channel.id ? "active" : ""}`} onClick={() => { if (selected?.id === channel.id) { openPlayer({ item: channel, queue: filtered }); return; } setSelectedId(channel.id); if (window.innerWidth < 700) setMobileTab("preview"); }} onDoubleClick={() => openPlayer({ item: channel, queue: filtered })} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(index, 20) * .018 }}><span className="channel-number">{channel.num ?? index + 1}</span><ChannelLogo item={channel} /><strong>{channel.name}</strong>{favorites[channel.id] && <Heart className="channel-favorite" fill="currentColor" />}{selected?.id === channel.id && <Radio className="channel-playing" />}</motion.button>)}{!filtered.length && <EmptyState title={t("noItems")} />}{limit < filtered.length && <button className="load-more" onClick={() => setLimit((value) => value + 300)}>{t("more")} • {filtered.length - limit}</button>}</div>
+      <div className="channels-scroll" onScroll={onListScroll}>{filtered.slice(0, limit).map((channel, index) => <ChannelRow key={channel.id} channel={channel} index={index} active={selected?.id === channel.id} favorite={!!favorites[channel.id]} onSelect={onSelect} onOpen={onOpen} />)}{!filtered.length && <EmptyState title={t("noItems")} />}{limit < filtered.length && <button className="load-more" onClick={() => setLimit((value) => value + 120)}>{t("more")} • {filtered.length - limit}</button>}</div>
     </section>
     <section className="live-preview-panel">
       {selected ? <><div className="live-preview-video"><InlinePlayer key={selected.id} item={selected} onExpand={() => openPlayer({ item: selected, queue: filtered })} /><button className="preview-expand-label" onClick={() => openPlayer({ item: selected, queue: filtered })}><Play fill="currentColor" />{t("openPlayer")}</button></div><div className="live-selected-info"><div className="live-selected-title"><ChannelLogo item={selected} /><div><span>{selected.categoryName} • #{selected.num ?? filtered.indexOf(selected) + 1}</span><h2>{selected.name}</h2></div><IconButton label={isFavorite(selected) ? t("removeFavorite") : t("addFavorite")} className={isFavorite(selected) ? "active" : ""} onClick={() => toggleFavorite(selected)}><Heart fill={isFavorite(selected) ? "currentColor" : "none"} /></IconButton></div><p>{selected.overview || selected.genre || t("noInfo")}</p><div className="live-info-actions"><button className="secondary-button" onClick={() => setEpgOpen(true)}><CalendarDays />{t("epg")}</button><button className="primary-button" onClick={() => openPlayer({ item: selected, queue: filtered })}><Play fill="currentColor" />{t("play")}</button></div></div></> : <EmptyState title={t("noItems")} text={t("libraryEmpty")} />}

@@ -18,6 +18,20 @@ function PlayerMenu({ title, onClose, children, wide = false }: { title: string;
   return <motion.div className={`player-menu ${wide ? "player-menu-wide" : ""}`} initial={{ opacity: 0, x: 25, scale: .98 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 18 }}><div className="player-menu-title"><strong>{title}</strong><IconButton label="Close" onClick={onClose}><X /></IconButton></div><div className="player-menu-body">{children}</div></motion.div>;
 }
 
+function ChannelPanel({ queue, currentId, onPick }: { queue: MediaItem[]; currentId: string; onPick: (channel: MediaItem) => void }) {
+  const [filter, setFilter] = useState("");
+  const list = useMemo(() => { const q = filter.trim().toLowerCase(); return q ? queue.filter((entry) => entry.name.toLowerCase().includes(q)) : queue; }, [queue, filter]);
+  const startIndex = useMemo(() => Math.max(0, list.findIndex((entry) => entry.id === currentId)), [list, currentId]);
+  const [limit, setLimit] = useState(() => Math.max(60, startIndex + 30));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { setLimit(Math.max(60, startIndex + 30)); }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>("button.selected");
+    if (el && box.current && !filter) box.current.scrollTop = Math.max(0, el.offsetTop - box.current.clientHeight / 2 + el.clientHeight / 2);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <><input className="player-channel-search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search…" /><div ref={box} className="player-channel-list" onScroll={(event) => { const el = event.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) setLimit((value) => value < list.length ? value + 60 : value); }}>{list.slice(0, limit).map((channel, channelIndex) => <button key={channel.id} className={channel.id === currentId ? "selected" : ""} onClick={() => onPick(channel)}><span>{channel.num ?? channelIndex + 1}</span>{channel.logo ? <img src={channel.logo} alt="" loading="lazy" decoding="async" /> : <Radio />}<strong>{channel.name}</strong>{channel.id === currentId && <Radio className="playing-radio" />}</button>)}</div></>;
+}
+
 export function PlayerOverlay() {
   const { playRequest, closePlayer, openPlayer, toggleFavorite, isFavorite, settings, updateSettings, getEpg, t } = useApp();
   const item = playRequest?.item;
@@ -25,6 +39,7 @@ export function PlayerOverlay() {
   const [controls, setControls] = useState(true);
   const [locked, setLocked] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [fit, setFit] = useState<"contain" | "cover" | "fill">("contain");
   const [programs, setPrograms] = useState<EpgProgram[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -91,7 +106,7 @@ export function PlayerOverlay() {
   const cycleFit = () => setFit((value) => value === "contain" ? "cover" : value === "cover" ? "fill" : "contain");
 
   return (
-    <motion.div ref={rootRef} tabIndex={0} className={`player-overlay ${controls ? "controls-visible" : "controls-hidden"} ${locked ? "player-locked" : ""}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseMove={showControls} onTouchStart={showControls} onKeyDown={showControls}>
+    <motion.div ref={rootRef} tabIndex={0} className={`player-overlay ${controls ? "controls-visible" : "controls-hidden"} ${locked ? "player-locked" : ""}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseMove={showControls} onTouchStart={(event) => { showControls(); const touch = event.touches[0]; swipe.current = touch && !(event.target instanceof HTMLInputElement) ? { x: touch.clientX, y: touch.clientY } : null; }} onTouchEnd={(event) => { const start = swipe.current; swipe.current = null; const touch = event.changedTouches[0]; if (!start || !touch || !item || item.kind !== "live" || panel || locked) return; const dx = touch.clientX - start.x; const dy = touch.clientY - start.y; if (Math.abs(dy) > 70 && Math.abs(dx) < 55) move(dy < 0 ? 1 : -1); }} onKeyDown={showControls}>
       <video ref={engine.videoRef} className="player-video" poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" playsInline style={{ objectFit: fit, filter: `brightness(${settings.brightness})` }} onClick={() => { if (!locked) { engine.togglePlay(); showControls(); } }} />
       <div className="player-dim" />
       <AnimatePresence>{(engine.status === "loading" || engine.status === "buffering") && !engine.error && <motion.div className="player-buffering" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><LoaderCircle className="spin" /><span>{t("loadingVideo")}</span>{engine.buffered > 0 && <small>{t("buffered")}: {engine.buffered.toFixed(1)}s</small>}</motion.div>}</AnimatePresence>
@@ -101,7 +116,7 @@ export function PlayerOverlay() {
         <motion.div className="player-top-controls" initial={{ opacity: 0, y: -25 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
           <div className="player-title-group"><IconButton label={t("back")} onClick={closePlayer}><ArrowLeft className="rtl-flip" /></IconButton><div><span>{item.kind === "live" ? `${item.num ?? index + 1} • ${item.categoryName}` : item.categoryName}</span><h2>{item.name}{playRequest.episodeName && <small>{playRequest.episodeName}</small>}</h2></div></div>
           <div className="player-top-actions">
-            <IconButton label={t("audio")} className={panel === "audio" ? "active" : ""} onClick={() => setPanel(panel === "audio" ? null : "audio")}><Music2 /></IconButton>
+            {item.kind === "live" && queue.length > 1 && <IconButton label={t("channels")} className={panel === "channels" ? "active" : ""} onClick={() => setPanel(panel === "channels" ? null : "channels")}><List /></IconButton>}<IconButton label={t("audio")} className={panel === "audio" ? "active" : ""} onClick={() => setPanel(panel === "audio" ? null : "audio")}><Music2 /></IconButton>
             <IconButton label={t("subtitles")} className={panel === "subtitles" ? "active" : ""} onClick={() => setPanel(panel === "subtitles" ? null : "subtitles")}><Captions /></IconButton>
             <IconButton label={t("quality") ?? "Quality"} className={panel === "quality" ? "active" : ""} onClick={() => setPanel(panel === "quality" ? null : "quality")}><SlidersHorizontal /></IconButton>
             <IconButton label={favorite ? t("removeFavorite") : t("addFavorite")} className={favorite ? "active" : ""} onClick={() => toggleFavorite(item)}><Heart fill={favorite ? "currentColor" : "none"} /></IconButton>
@@ -129,7 +144,7 @@ export function PlayerOverlay() {
       <AnimatePresence>{panel === "subtitles" && <PlayerMenu title={t("subtitles")} onClose={() => setPanel(null)}><button className={engine.subtitleTrack === -1 ? "selected" : ""} onClick={() => engine.setSubtitleTrack(-1)}>{t("off")}{engine.subtitleTrack === -1 && <Check />}</button>{engine.subtitles.map((track) => <button key={track.id} className={engine.subtitleTrack === track.id ? "selected" : ""} onClick={() => engine.setSubtitleTrack(track.id)}>{track.name}{engine.subtitleTrack === track.id && <Check />}</button>)}{!engine.subtitles.length && <p>{t("noInfo")}</p>}</PlayerMenu>}</AnimatePresence>
       <AnimatePresence>{panel === "quality" && <PlayerMenu title="QUALITY" onClose={() => setPanel(null)}><button className={engine.quality === -1 ? "selected" : ""} onClick={() => engine.setQuality(-1)}>AUTO{engine.quality === -1 && <Check />}</button>{engine.qualities.map((track) => <button key={track.id} className={engine.quality === track.id ? "selected" : ""} onClick={() => engine.setQuality(track.id)}>{track.name}{engine.quality === track.id && <Check />}</button>)}{!engine.qualities.length && <p>{engine.resolution || t("noInfo")}</p>}</PlayerMenu>}</AnimatePresence>
       <AnimatePresence>{panel === "speed" && <PlayerMenu title={t("speed")} onClose={() => setPanel(null)}>{[.5, .75, 1, 1.25, 1.5, 2].map((value) => <button key={value} className={engine.rate === value ? "selected" : ""} onClick={() => engine.setRate(value)}>{value}×{engine.rate === value && <Check />}</button>)}</PlayerMenu>}</AnimatePresence>
-      <AnimatePresence>{panel === "channels" && <PlayerMenu title={t("channels")} onClose={() => setPanel(null)} wide><div className="player-channel-list">{queue.slice(0, 400).map((channel, channelIndex) => <button key={channel.id} className={channel.id === item.id ? "selected" : ""} onClick={() => { openPlayer({ item: channel, queue }); setPanel(null); }}><span>{channel.num ?? channelIndex + 1}</span>{channel.logo ? <img src={channel.logo} alt="" /> : <Radio />}<strong>{channel.name}</strong>{channel.id === item.id && <Radio className="playing-radio" />}</button>)}</div></PlayerMenu>}</AnimatePresence>
+      <AnimatePresence>{panel === "channels" && <PlayerMenu title={t("channels")} onClose={() => setPanel(null)} wide><ChannelPanel queue={queue} currentId={item.id} onPick={(channel) => { if (channel.id !== item.id) openPlayer({ item: channel, queue }); }} /></PlayerMenu>}</AnimatePresence>
       <AnimatePresence>{panel === "epg" && <PlayerMenu title={t("epg")} onClose={() => setPanel(null)} wide><div className="epg-list">{programs.length ? programs.map((program) => <article key={`${program.id}-${program.start}`} className={program.start <= now && program.end >= now ? "current" : ""}><time>{new Date(program.start * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><div><strong>{program.title || t("noInfo")}</strong><p>{program.description || t("noDescription")}</p></div></article>) : <p>{t("noEpg")}</p>}</div></PlayerMenu>}</AnimatePresence>
     </motion.div>
   );
