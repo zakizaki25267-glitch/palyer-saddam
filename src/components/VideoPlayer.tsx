@@ -92,7 +92,7 @@ export function PlayerOverlay() {
 
   return (
     <motion.div ref={rootRef} tabIndex={0} className={`player-overlay ${controls ? "controls-visible" : "controls-hidden"} ${locked ? "player-locked" : ""}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseMove={showControls} onTouchStart={showControls} onKeyDown={showControls}>
-      <video ref={engine.videoRef} className="player-video" style={{ objectFit: fit, filter: `brightness(${settings.brightness})` }} onClick={() => { if (!locked) { engine.togglePlay(); showControls(); } }} />
+      <video ref={engine.videoRef} className="player-video" poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" playsInline style={{ objectFit: fit, filter: `brightness(${settings.brightness})` }} onClick={() => { if (!locked) { engine.togglePlay(); showControls(); } }} />
       <div className="player-dim" />
       <AnimatePresence>{(engine.status === "loading" || engine.status === "buffering") && !engine.error && <motion.div className="player-buffering" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><LoaderCircle className="spin" /><span>{t("loadingVideo")}</span>{engine.buffered > 0 && <small>{t("buffered")}: {engine.buffered.toFixed(1)}s</small>}</motion.div>}</AnimatePresence>
       {engine.error && <div className="player-error"><div className="no-signal-mark"><i /><i /><i /><i /><i /></div><h2>{t("noSignal")}</h2><p>{t("playError")}</p><small>{t("mediaNotSupported")}</small><button className="primary-button" onClick={engine.reload}><RefreshCw />{t("retry")}</button></div>}
@@ -139,7 +139,7 @@ export function InlinePlayer({ item, onExpand }: { item: MediaItem; onExpand: ()
   const { t, settings, playRequest } = useApp();
   const engine = useVideoEngine(item);
   useEffect(() => { if (playRequest) engine.videoRef.current?.pause(); }, [playRequest, engine.videoRef]);
-  return <div className="inline-player"><video ref={engine.videoRef} style={{ filter: `brightness(${settings.brightness})` }} onClick={engine.togglePlay} playsInline />
+  return <div className="inline-player"><video ref={engine.videoRef} poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" style={{ filter: `brightness(${settings.brightness})` }} onClick={engine.togglePlay} playsInline />
     {engine.status !== "playing" && !engine.error && <button className="inline-main-play" onClick={engine.togglePlay}>{engine.status === "loading" || engine.status === "buffering" ? <LoaderCircle className="spin" /> : <Play fill="currentColor" />}</button>}
     {engine.error && <div className="inline-error"><Radio /><strong>{t("noSignal")}</strong><button onClick={engine.reload}><RefreshCw />{t("retry")}</button></div>}
     <div className="inline-gradient" /><div className="inline-controls"><IconButton label={engine.status === "playing" ? "Pause" : t("play")} onClick={engine.togglePlay}>{engine.status === "playing" ? <Pause /> : <Play />}</IconButton><IconButton label={t("mute")} onClick={engine.toggleMute}>{engine.muted ? <VolumeX /> : <Volume2 />}</IconButton><span>{engine.resolution || item.container?.toUpperCase() || "LIVE"}</span><IconButton label={t("openPlayer")} onClick={onExpand}><Maximize /></IconButton></div>

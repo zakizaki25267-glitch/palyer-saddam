@@ -85,3 +85,10 @@
   .sidebar-bottom .nav-button>svg{font-size:16px;width:16px;height:16px}
   .vod-categories{height:calc(100% - 20px)}
 }
+
+/* The invisible "open player" label sat on top of the inline play / retry buttons and swallowed touches. */
+.preview-expand-label{pointer-events:none}
+@media (hover:hover) and (pointer:fine){.live-preview-video:hover .preview-expand-label{pointer-events:auto}}
+.inline-main-play,.inline-error button,.inline-controls{position:relative;z-index:3}
+.inline-main-play{position:absolute}
+.inline-player video{background:#000}
