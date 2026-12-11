@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BadgeCheck, Check, ChevronRight, CirclePlus, Clapperboard, Copy, Download, FileUp, ListVideo, LoaderCircle, Pencil, Plus, QrCode, RefreshCw, Server, ShieldCheck, Smartphone, Trash2, Tv, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import qrcode from "qrcode-generator";
-import { createPairing, listenForPairing } from "../lib/pairing";
+import { PAIR_SITE, createPairing, deriveSecret, downloadPayload, formatDeviceKey, getDeviceKey, listenForPairing, markSeen, onlyDigits, type PairPayload, type Target } from "../lib/pairing";
 import { Capacitor } from "@capacitor/core";
 import { useApp } from "../store/AppContext";
 import { copyToClipboard, deviceIdentity } from "../lib/storage";
@@ -24,22 +24,71 @@ function qrSvg(text: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
 
-function QrActivationModal({ onClose }: { onClose: () => void }) {
-  const { saveAccount, t } = useApp();
+function ActivationModal({ onClose }: { onClose: () => void }) {
+  const { saveAccount, notify, t } = useApp();
+  const [tab, setTab] = useState<"key" | "pin">("key");
   const pairing = useMemo(() => createPairing(), []);
   const svg = useMemo(() => qrSvg(pairing.url), [pairing]);
+  const deviceKey = useMemo(() => getDeviceKey(), []);
+  const [deviceTarget, setDeviceTarget] = useState<Target | null>(null);
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
   const saveRef = useRef(saveAccount);
   saveRef.current = saveAccount;
-  useEffect(() => listenForPairing(pairing, (payload) => {
+  const accept = (payload: PairPayload, id: string) => {
+    markSeen(id);
     onClose();
     void saveRef.current({ name: payload.name, type: payload.type, server: payload.server, username: payload.username, password: payload.password, m3uUrl: payload.m3uUrl });
-  }), [pairing]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  const acceptRef = useRef(accept);
+  acceptRef.current = accept;
+
+  useEffect(() => { let alive = true; void deriveSecret("dev", deviceKey).then((target) => { if (alive) setDeviceTarget(target); }); return () => { alive = false; }; }, [deviceKey]);
+  useEffect(() => {
+    if (!deviceTarget) return undefined;
+    return listenForPairing([{ topic: pairing.topic, key: pairing.key }, deviceTarget], (payload, id) => acceptRef.current(payload, id));
+  }, [pairing, deviceTarget]);
+
+  const downloadNow = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      let found: Awaited<ReturnType<typeof downloadPayload>> = null;
+      if (tab === "pin") {
+        const digits = onlyDigits(pin);
+        if (digits.length !== 6) { notify(t("actPinInvalid"), "error"); return; }
+        found = await downloadPayload(await deriveSecret("pin", digits), false);
+        if (!found) { notify(t("actPinInvalid"), "error"); return; }
+      } else {
+        for (const target of [{ topic: pairing.topic, key: pairing.key }, deviceTarget ?? await deriveSecret("dev", deviceKey)]) {
+          found = await downloadPayload(target, true);
+          if (found) break;
+        }
+        if (!found) { notify(t("actNothing"), "info"); return; }
+      }
+      accept(found.payload, found.id);
+    } catch { notify(t("connectionError"), "error"); } finally { setBusy(false); }
+  };
+
   return <Modal label={t("qrActivate")} onClose={onClose} className="small-modal qr-modal">
     <IconButton className="modal-close" label={t("close")} onClick={onClose}><X /></IconButton>
-    <div className="qr-layout">
+    <div className="act-tabs"><button className={tab === "key" ? "on" : ""} onClick={() => setTab("key")}><QrCode size={16} />{t("actKey")}</button><button className={tab === "pin" ? "on" : ""} onClick={() => setTab("pin")}>{t("actPin")}</button></div>
+    {tab === "key" ? <div className="qr-layout">
       <div className="qr-box" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="qr-info"><QrCode className="modal-feature-icon" /><h2>{t("qrActivate")}</h2><p>{t("qrScanHelp")}</p><span className="qr-status"><LoaderCircle className="spin" size={18} />{t("qrWaiting")}</span></div>
-    </div>
+      <div className="qr-info">
+        <h2>{t("qrActivate")}</h2>
+        <p>{t("qrScanHelp")}</p>
+        <div className="act-key"><small>{t("actKeyLabel")}</small><strong dir="ltr">{formatDeviceKey(deviceKey)}</strong></div>
+        <div className="act-site"><small>{t("actSite")}</small><span dir="ltr">{PAIR_SITE.replace(/^https:\/\//, "")}</span></div>
+        <span className="qr-status"><LoaderCircle className="spin" size={18} />{t("qrWaiting")}</span>
+        <button className="primary-button act-download" onClick={() => void downloadNow()} disabled={busy}><Download size={18} />{busy ? t("actChecking") : t("actDownload")}</button>
+      </div>
+    </div> : <div className="act-pin">
+      <h2>{t("actPin")}</h2>
+      <p>{t("actPinHelp")}</p>
+      <input className="act-pin-input" dir="ltr" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000-000" value={pin} onChange={(event) => { const d = onlyDigits(event.target.value).slice(0, 6); setPin(d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d); }} onKeyDown={(event) => { if (event.key === "Enter") void downloadNow(); }} />
+      <button className="primary-button act-download" onClick={() => void downloadNow()} disabled={busy || onlyDigits(pin).length !== 6}><Download size={18} />{busy ? t("actChecking") : t("actDownload")}</button>
+    </div>}
   </Modal>;
 }
 
@@ -100,7 +149,7 @@ export function AccountsScreen() {
           <div className="device-support"><span><Tv />ANDROID TV</span><span><Smartphone />PHONE</span><span><CirclePlus />TV BOX</span></div>
         </motion.div>
       </aside>
-      <AnimatePresence>{qrOpen && <QrActivationModal onClose={() => setQrOpen(false)} />}</AnimatePresence>
+      <AnimatePresence>{qrOpen && <ActivationModal onClose={() => setQrOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{installHelp && <Modal label={t("install")} onClose={() => setInstallHelp(false)} className="small-modal"><IconButton className="modal-close" label={t("close")} onClick={() => setInstallHelp(false)}><X /></IconButton><Download className="modal-feature-icon" /><h2>{t("aboutAndroid")}</h2><p>{t("installHelp")}</p><p className="muted-copy">{t("remoteHelp")}</p><button className="primary-button" onClick={() => setInstallHelp(false)}>{t("close")}</button></Modal>}</AnimatePresence>
     </main>
   );

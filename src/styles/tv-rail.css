@@ -144,3 +144,17 @@
 .qr-status{display:inline-flex;align-items:center;gap:8px;color:var(--accent);font-weight:600}
 .qr-open{width:100%;justify-content:center;gap:10px;min-height:48px}
 @media (max-height:520px){.qr-info .modal-feature-icon{display:none}.qr-layout{gap:18px}}
+
+/* ---- Activation modal: key + PIN ---- */
+.act-tabs{display:flex;gap:6px;background:rgba(255,255,255,.06);border-radius:12px;padding:4px;margin:0 0 16px;width:max-content;max-width:100%}
+.act-tabs button{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:9px;background:transparent;color:#aab9c6;font-weight:700;font-size:13px}
+.act-tabs button.on{background:linear-gradient(135deg,var(--accent),#a43cff);color:#fff}
+.act-key,.act-site{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.act-key small,.act-site small{opacity:.65;font-size:11px}
+.act-key strong{font-size:clamp(26px,5vw,36px);letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.act-site span{font-size:12.5px;opacity:.85;word-break:break-all}
+.act-download{min-height:44px;gap:8px;margin-top:4px}
+.act-pin{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.act-pin h2,.act-pin p{margin:0}.act-pin p{opacity:.8}
+.act-pin-input{font-size:34px;letter-spacing:.35em;text-align:center;width:min(300px,100%);padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#fff;font-variant-numeric:tabular-nums}
+@media (max-height:520px){.act-tabs{margin-bottom:10px}.qr-info{gap:6px}.act-key strong{font-size:24px}.act-site{display:none}}
