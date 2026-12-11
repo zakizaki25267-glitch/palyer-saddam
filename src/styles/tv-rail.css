@@ -111,3 +111,36 @@
   .accounts-screen{overflow-y:auto;height:100%}
   .accounts-main,.accounts-brand-panel{min-height:100%}
 }
+
+/* ---- Translucent channel browser inside the player (like TV apps: list floats over the live video) ---- */
+.player-browser{position:absolute;inset:0;z-index:12;display:flex;direction:ltr;padding:66px 0 16px;background:linear-gradient(90deg,rgba(3,8,13,.94) 0%,rgba(3,8,13,.84) 46%,rgba(3,8,13,.34) 66%,rgba(3,8,13,0) 86%)}
+.pb-cats{width:clamp(150px,22vw,250px);overflow-y:auto;padding:4px 8px 4px 16px;display:flex;flex-direction:column;gap:3px;border-right:1px solid rgba(255,255,255,.09);-webkit-overflow-scrolling:touch}
+.pb-cats button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:9px;background:transparent;color:#cdd8e2;font-size:13px;text-align:start;flex:none;content-visibility:auto;contain-intrinsic-size:auto 38px}
+.pb-cats button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.pb-cats button b{font-weight:500;font-size:11px;opacity:.65}
+.pb-cats button.active{background:rgba(255,255,255,.16);color:#fff}
+.pb-channels{width:clamp(270px,40vw,540px);display:flex;flex-direction:column;min-height:0;padding:0 12px}
+.pb-channels header{display:flex;gap:8px;margin-bottom:8px}
+.pb-channels input{flex:1;min-width:0;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:10px;color:#fff;padding:9px 12px;font-size:13px}
+.pb-close{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;display:grid;place-items:center;flex:none}
+.pb-list{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px;-webkit-overflow-scrolling:touch}
+.pb-list button{display:flex;align-items:center;gap:12px;width:100%;padding:7px 10px;border-radius:10px;background:transparent;color:#fff;text-align:start;flex:none;content-visibility:auto;contain-intrinsic-size:auto 52px}
+.pb-list button img{width:40px;height:40px;border-radius:8px;object-fit:contain;background:rgba(255,255,255,.12);flex:none}
+.pb-list button>svg:first-of-type{flex:none}
+.pb-num{min-width:30px;font-size:12px;opacity:.7;text-align:center}
+.pb-list strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px;unicode-bidi:plaintext}
+.pb-list button.selected{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
+.pb-playing{color:var(--accent);flex:none}
+.pb-empty{opacity:.5;padding:20px;text-align:center}
+@media (max-height:520px){.player-browser{padding-top:58px}.pb-list button img{width:32px;height:32px}.pb-list button{padding:5px 8px}.pb-cats button{padding:7px 9px}}
+
+/* ---- QR activation modal ---- */
+.qr-modal{width:min(720px,94vw)!important;max-width:none}
+.qr-layout{display:flex;align-items:center;gap:26px;direction:ltr}
+.qr-box{flex:none;width:clamp(150px,34vh,300px);aspect-ratio:1;background:#fff;border-radius:14px;padding:8px;overflow:hidden}
+.qr-box svg{display:block;width:100%;height:100%}
+.qr-info{display:flex;flex-direction:column;gap:10px;align-items:flex-start;direction:rtl;text-align:start}
+.qr-info h2{margin:0}.qr-info p{margin:0;opacity:.8;line-height:1.6}
+.qr-status{display:inline-flex;align-items:center;gap:8px;color:var(--accent);font-weight:600}
+.qr-open{width:100%;justify-content:center;gap:10px;min-height:48px}
+@media (max-height:520px){.qr-info .modal-feature-icon{display:none}.qr-layout{gap:18px}}

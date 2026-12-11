@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { BadgeCheck, Check, ChevronRight, CirclePlus, Clapperboard, Copy, Download, FileUp, ListVideo, LoaderCircle, Pencil, Plus, RefreshCw, Server, ShieldCheck, Smartphone, Trash2, Tv, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { BadgeCheck, Check, ChevronRight, CirclePlus, Clapperboard, Copy, Download, FileUp, ListVideo, LoaderCircle, Pencil, Plus, QrCode, RefreshCw, Server, ShieldCheck, Smartphone, Trash2, Tv, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import qrcode from "qrcode-generator";
+import { createPairing, listenForPairing } from "../lib/pairing";
 import { Capacitor } from "@capacitor/core";
 import { useApp } from "../store/AppContext";
 import { copyToClipboard, deviceIdentity } from "../lib/storage";
@@ -10,10 +12,42 @@ import { IconButton, Modal } from "./UI";
 
 interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> }
 
+function qrSvg(text: string) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const count = qr.getModuleCount();
+  const quiet = 3;
+  let path = "";
+  for (let row = 0; row < count; row += 1) for (let col = 0; col < count; col += 1) if (qr.isDark(row, col)) path += `M${col + quiet} ${row + quiet}h1v1h-1z`;
+  const size = count + quiet * 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+}
+
+function QrActivationModal({ onClose }: { onClose: () => void }) {
+  const { saveAccount, t } = useApp();
+  const pairing = useMemo(() => createPairing(), []);
+  const svg = useMemo(() => qrSvg(pairing.url), [pairing]);
+  const saveRef = useRef(saveAccount);
+  saveRef.current = saveAccount;
+  useEffect(() => listenForPairing(pairing, (payload) => {
+    onClose();
+    void saveRef.current({ name: payload.name, type: payload.type, server: payload.server, username: payload.username, password: payload.password, m3uUrl: payload.m3uUrl });
+  }), [pairing]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Modal label={t("qrActivate")} onClose={onClose} className="small-modal qr-modal">
+    <IconButton className="modal-close" label={t("close")} onClick={onClose}><X /></IconButton>
+    <div className="qr-layout">
+      <div className="qr-box" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="qr-info"><QrCode className="modal-feature-icon" /><h2>{t("qrActivate")}</h2><p>{t("qrScanHelp")}</p><span className="qr-status"><LoaderCircle className="spin" size={18} />{t("qrWaiting")}</span></div>
+    </div>
+  </Modal>;
+}
+
 export function AccountsScreen() {
   const { accounts, activeId, selectAccount, openAccountEditor, refreshAccount, t, notify, loading } = useApp();
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installHelp, setInstallHelp] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const id = useRef(deviceIdentity()).current;
   useEffect(() => {
     const listener = (event: Event) => { event.preventDefault(); setInstallEvent(event as BeforeInstallPromptEvent); };
@@ -61,10 +95,12 @@ export function AccountsScreen() {
           <p className="brand-panel-help">{t("directHelp")}</p>
           <button className="device-identity" onClick={() => void copyToClipboard(id).then((copied) => notify(t(copied ? "copied" : "connectionError"), copied ? "success" : "error"))}><span>{t("deviceId")}</span><strong dir="ltr">{id}</strong><Copy size={21} /></button>
           <div className="local-security"><ShieldCheck size={21} /><span>{t("credentialsSaved")}</span></div>
+          <button className="secondary-button qr-open" onClick={() => setQrOpen(true)}><QrCode size={20} />{t("qrActivate")}</button>
           <button className="primary-button install-wide" onClick={install}><Smartphone size={20} />{t("install")}<ChevronRight className="rtl-flip" size={18} /></button>
           <div className="device-support"><span><Tv />ANDROID TV</span><span><Smartphone />PHONE</span><span><CirclePlus />TV BOX</span></div>
         </motion.div>
       </aside>
+      <AnimatePresence>{qrOpen && <QrActivationModal onClose={() => setQrOpen(false)} />}</AnimatePresence>
       <AnimatePresence>{installHelp && <Modal label={t("install")} onClose={() => setInstallHelp(false)} className="small-modal"><IconButton className="modal-close" label={t("close")} onClick={() => setInstallHelp(false)}><X /></IconButton><Download className="modal-feature-icon" /><h2>{t("aboutAndroid")}</h2><p>{t("installHelp")}</p><p className="muted-copy">{t("remoteHelp")}</p><button className="primary-button" onClick={() => setInstallHelp(false)}>{t("close")}</button></Modal>}</AnimatePresence>
     </main>
   );

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Captions, Check, Expand, FastForward, Heart, List, LoaderCircle, Lock, LockOpen, Maximize, Music2, Pause, PictureInPicture2, Play, Radio, RefreshCw, Rewind, Settings2, SkipBack, SkipForward, SlidersHorizontal, Sun, Volume2, VolumeX, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../store/AppContext";
 import { useVideoEngine } from "../hooks/useVideoEngine";
-import type { EpgProgram, MediaItem } from "../types";
+import type { Catalog, EpgProgram, MediaItem, Settings } from "../types";
+import { isItemHidden, sortItems } from "../lib/catalog";
 import { IconButton } from "./UI";
 
 const timecode = (seconds: number) => {
@@ -18,22 +19,48 @@ function PlayerMenu({ title, onClose, children, wide = false }: { title: string;
   return <motion.div className={`player-menu ${wide ? "player-menu-wide" : ""}`} initial={{ opacity: 0, x: 25, scale: .98 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 18 }}><div className="player-menu-title"><strong>{title}</strong><IconButton label="Close" onClick={onClose}><X /></IconButton></div><div className="player-menu-body">{children}</div></motion.div>;
 }
 
-function ChannelPanel({ queue, currentId, onPick }: { queue: MediaItem[]; currentId: string; onPick: (channel: MediaItem) => void }) {
+function ChannelBrowser({ catalog, settings, current, onPick, onClose, t }: { catalog: Catalog | null; settings: Settings; current: MediaItem; onPick: (channel: MediaItem, list: MediaItem[]) => void; onClose: () => void; t: (key: string) => string }) {
+  const live = useMemo(() => catalog?.items.filter((entry) => entry.kind === "live" && !isItemHidden(entry, settings)) ?? [], [catalog, settings]);
+  const groups = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+    live.forEach((entry) => { const group = map.get(entry.categoryId); if (group) group.count += 1; else map.set(entry.categoryId, { id: entry.categoryId, name: entry.categoryName || "—", count: 1 }); });
+    return [...map.values()];
+  }, [live]);
+  const [category, setCategory] = useState(current.categoryId);
   const [filter, setFilter] = useState("");
-  const list = useMemo(() => { const q = filter.trim().toLowerCase(); return q ? queue.filter((entry) => entry.name.toLowerCase().includes(q)) : queue; }, [queue, filter]);
-  const startIndex = useMemo(() => Math.max(0, list.findIndex((entry) => entry.id === currentId)), [list, currentId]);
-  const [limit, setLimit] = useState(() => Math.max(60, startIndex + 30));
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { setLimit(Math.max(60, startIndex + 30)); }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deferred = useDeferredValue(filter);
+  const channels = useMemo(() => {
+    const base = category === "*" ? live : live.filter((entry) => entry.categoryId === category);
+    const query = deferred.trim().toLowerCase();
+    return sortItems(query ? base.filter((entry) => entry.name.toLowerCase().includes(query)) : base, "live", settings);
+  }, [live, category, deferred, settings]);
+  const [limit, setLimit] = useState(60);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>("button.selected");
-    if (el && box.current && !filter) box.current.scrollTop = Math.max(0, el.offsetTop - box.current.clientHeight / 2 + el.clientHeight / 2);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <><input className="player-channel-search" value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search…" /><div ref={box} className="player-channel-list" onScroll={(event) => { const el = event.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) setLimit((value) => value < list.length ? value + 60 : value); }}>{list.slice(0, limit).map((channel, channelIndex) => <button key={channel.id} className={channel.id === currentId ? "selected" : ""} onClick={() => onPick(channel)}><span>{channel.num ?? channelIndex + 1}</span>{channel.logo ? <img src={channel.logo} alt="" loading="lazy" decoding="async" /> : <Radio />}<strong>{channel.name}</strong>{channel.id === currentId && <Radio className="playing-radio" />}</button>)}</div></>;
+    const index = channels.findIndex((entry) => entry.id === current.id);
+    setLimit(Math.max(60, index + 30));
+    requestAnimationFrame(() => {
+      const el = list.current?.querySelector<HTMLElement>("button.selected");
+      if (el && list.current && !deferred) list.current.scrollTop = Math.max(0, el.offsetTop - list.current.clientHeight / 2 + el.clientHeight / 2);
+    });
+  }, [category, deferred]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <motion.div className="player-browser" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <aside className="pb-cats">
+      <button className={category === "*" ? "active" : ""} onClick={() => setCategory("*")}><span>{t("all")}</span><b>{live.length}</b></button>
+      {groups.map((group) => <button key={group.id} className={category === group.id ? "active" : ""} onClick={() => setCategory(group.id)}><span>{group.name}</span><b>{group.count}</b></button>)}
+    </aside>
+    <section className="pb-channels">
+      <header><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search…" /><button className="pb-close" onClick={onClose} aria-label={t("close")}><X size={18} /></button></header>
+      <div ref={list} className="pb-list" onScroll={(event) => { const el = event.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) setLimit((value) => value < channels.length ? value + 60 : value); }}>
+        {channels.slice(0, limit).map((channel, index) => <button key={channel.id} className={channel.id === current.id ? "selected" : ""} onClick={() => onPick(channel, channels)}><span className="pb-num">{channel.num ?? index + 1}</span>{channel.logo ? <img src={channel.logo} alt="" loading="lazy" decoding="async" /> : <Radio size={22} />}<strong>{channel.name}</strong>{channel.id === current.id && <Radio className="pb-playing" size={16} />}</button>)}
+        {!channels.length && <p className="pb-empty">—</p>}
+      </div>
+    </section>
+  </motion.div>;
 }
 
 export function PlayerOverlay() {
-  const { playRequest, closePlayer, openPlayer, toggleFavorite, isFavorite, settings, updateSettings, getEpg, t } = useApp();
+  const { playRequest, closePlayer, openPlayer, toggleFavorite, isFavorite, settings, updateSettings, getEpg, catalog, t } = useApp();
   const item = playRequest?.item;
   const engine = useVideoEngine(item ?? { id: "none", accountId: "", streamId: "", kind: "movie", name: "", categoryId: "", categoryName: "", streamUrl: "" }, playRequest?.startAt, playRequest?.playKey);
   const [controls, setControls] = useState(true);
@@ -144,7 +171,7 @@ export function PlayerOverlay() {
       <AnimatePresence>{panel === "subtitles" && <PlayerMenu title={t("subtitles")} onClose={() => setPanel(null)}><button className={engine.subtitleTrack === -1 ? "selected" : ""} onClick={() => engine.setSubtitleTrack(-1)}>{t("off")}{engine.subtitleTrack === -1 && <Check />}</button>{engine.subtitles.map((track) => <button key={track.id} className={engine.subtitleTrack === track.id ? "selected" : ""} onClick={() => engine.setSubtitleTrack(track.id)}>{track.name}{engine.subtitleTrack === track.id && <Check />}</button>)}{!engine.subtitles.length && <p>{t("noInfo")}</p>}</PlayerMenu>}</AnimatePresence>
       <AnimatePresence>{panel === "quality" && <PlayerMenu title="QUALITY" onClose={() => setPanel(null)}><button className={engine.quality === -1 ? "selected" : ""} onClick={() => engine.setQuality(-1)}>AUTO{engine.quality === -1 && <Check />}</button>{engine.qualities.map((track) => <button key={track.id} className={engine.quality === track.id ? "selected" : ""} onClick={() => engine.setQuality(track.id)}>{track.name}{engine.quality === track.id && <Check />}</button>)}{!engine.qualities.length && <p>{engine.resolution || t("noInfo")}</p>}</PlayerMenu>}</AnimatePresence>
       <AnimatePresence>{panel === "speed" && <PlayerMenu title={t("speed")} onClose={() => setPanel(null)}>{[.5, .75, 1, 1.25, 1.5, 2].map((value) => <button key={value} className={engine.rate === value ? "selected" : ""} onClick={() => engine.setRate(value)}>{value}×{engine.rate === value && <Check />}</button>)}</PlayerMenu>}</AnimatePresence>
-      <AnimatePresence>{panel === "channels" && <PlayerMenu title={t("channels")} onClose={() => setPanel(null)} wide><ChannelPanel queue={queue} currentId={item.id} onPick={(channel) => { if (channel.id !== item.id) openPlayer({ item: channel, queue }); }} /></PlayerMenu>}</AnimatePresence>
+      <AnimatePresence>{panel === "channels" && <ChannelBrowser catalog={catalog} settings={settings} current={item} t={t} onClose={() => setPanel(null)} onPick={(channel, list) => { if (channel.id !== item.id) openPlayer({ item: channel, queue: list }); }} />}</AnimatePresence>
       <AnimatePresence>{panel === "epg" && <PlayerMenu title={t("epg")} onClose={() => setPanel(null)} wide><div className="epg-list">{programs.length ? programs.map((program) => <article key={`${program.id}-${program.start}`} className={program.start <= now && program.end >= now ? "current" : ""}><time>{new Date(program.start * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time><div><strong>{program.title || t("noInfo")}</strong><p>{program.description || t("noDescription")}</p></div></article>) : <p>{t("noEpg")}</p>}</div></PlayerMenu>}</AnimatePresence>
     </motion.div>
   );
